@@ -192,12 +192,6 @@ func handleCheckPlan(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolR
 		lean["checklist"] = checklist
 	}
 
-	// Write debug log for inspection
-	debugPath := filepath.Join(absCwd, ".plancheck-debug.json")
-	if debugData, err := json.MarshalIndent(compact, "", "  "); err == nil {
-		_ = os.WriteFile(debugPath, debugData, 0o600)
-	}
-
 	out, _ := json.Marshal(lean)
 	return mcp.NewToolResultText(string(out)), nil
 }

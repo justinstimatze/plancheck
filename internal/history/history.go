@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/justinstimatze/plancheck/internal/types"
@@ -29,11 +31,36 @@ const (
 // Tests override this to avoid writing to ~/.plancheck/.
 var ProjectDirFn = defaultProjectDir
 
+var resolvedCwds sync.Map // cwd -> resolved project root
+
+// ResolveProjectCwd maps cwd to the directory that keys its stored state: the
+// git toplevel when cwd is inside a repo, else cwd itself, with symlinks
+// resolved either way. The ExitPlanMode hook sees the session's current
+// directory, which drifts into subdirectories after a cd, while check_plan is
+// usually called with the repo root; both must land on the same store.
+func ResolveProjectCwd(cwd string) string {
+	if v, ok := resolvedCwds.Load(cwd); ok {
+		return v.(string)
+	}
+	root := cwd
+	if r, err := filepath.EvalSymlinks(cwd); err == nil {
+		root = r
+	}
+	if out, err := exec.Command("git", "-C", root, "rev-parse", "--show-toplevel").Output(); err == nil {
+		if top := strings.TrimSpace(string(out)); top != "" {
+			root = top
+		}
+	}
+	resolvedCwds.Store(cwd, root)
+	return root
+}
+
 func defaultProjectDir(cwd string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.TempDir()
 	}
+	cwd = ResolveProjectCwd(cwd)
 	sum := sha256.Sum256([]byte(cwd))
 	hash := hex.EncodeToString(sum[:])[:16]
 	dir := filepath.Join(home, ".plancheck", "projects", hash)

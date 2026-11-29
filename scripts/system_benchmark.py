@@ -675,9 +675,7 @@ List ALL Go source files (not test files) that need modification. One per line."
         analysis = "\n\n".join(analysis_parts) if analysis_parts else check_text[:800]
 
         # Build a decision-framework prompt, not a data dump
-        # Check if we got a judge recommendation (from the saved debug log)
         judge_rec = None
-        debug_path = os.path.join(cwd, '.plancheck-debug.json')
         # The judge runs inside the MCP handler, but we're using CLI.
         # For the benchmark, run the judge separately if API key available.
         judge_text = ""

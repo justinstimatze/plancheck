@@ -37,7 +37,14 @@ type gateState struct {
 	ChecksSeen []string `json:"checksSeen"`
 	Complexity int      `json:"complexity"` // max(steps, files touched)
 	PlanHash   string   `json:"planHash"`   // detects plan rewrites → reset state
+	// ObjectiveHash and Files tell a refined plan from a rewritten one.
+	ObjectiveHash string   `json:"objectiveHash,omitempty"`
+	Files         []string `json:"files,omitempty"`
 }
+
+// minFileOverlap is the Jaccard overlap between consecutive plans' file sets
+// below which the gate treats the plan as rewritten.
+const minFileOverlap = 0.5
 
 // gateDecision is the result of evaluating the gate logic.
 type gateDecision struct {
@@ -89,6 +96,44 @@ func (c *GateCmd) Run() error {
 	fmt.Fprintln(os.Stderr, decision.Message)
 	os.Exit(2)
 	return nil // unreachable
+}
+
+// planRewritten reports whether result describes a different plan from the
+// one state has been counting checks for.
+func planRewritten(state gateState, result types.PlanCheckResult) bool {
+	if result.ObjectiveHash != "" && state.ObjectiveHash != "" {
+		if result.ObjectiveHash != state.ObjectiveHash {
+			return true
+		}
+		return jaccard(state.Files, result.PlanFiles) < minFileOverlap
+	}
+	return result.PlanHash != "" && state.PlanHash != "" && result.PlanHash != state.PlanHash
+}
+
+// jaccard returns |a∩b| / |a∪b|, and 1 when both sets are empty.
+func jaccard(a, b []string) float64 {
+	set := make(map[string]bool, len(a))
+	for _, f := range a {
+		set[f] = true
+	}
+	union := len(set)
+	inter := 0
+	seen := make(map[string]bool, len(b))
+	for _, f := range b {
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		if set[f] {
+			inter++
+		} else {
+			union++
+		}
+	}
+	if union == 0 {
+		return 1
+	}
+	return float64(inter) / float64(union)
 }
 
 // requiredChecks returns the number of distinct check_plan runs needed
@@ -152,17 +197,24 @@ func evaluateGate(cwd, stateFile string) gateDecision {
 	// only the block-message wording is stronger ("prediction unavailable").
 	exploratory := result.Novelty != nil && result.Novelty.Score >= 0.7
 
-	// Detect plan rewrites: if the plan hash (objective + file set) changed since
-	// the last check, reset iteration state so stale findings don't block the new
-	// plan. On novel work this reset is harmful — findings are recomputed fresh
-	// each check, so resetting only re-runs the round count and rewards NOT
-	// refining.
-	if !novel && result.PlanHash != "" && state.PlanHash != "" && result.PlanHash != state.PlanHash {
+	// Detect plan rewrites and reset iteration state, so stale findings don't
+	// block the new plan. A plan counts as rewritten when its objective changes
+	// or its file set is mostly replaced (Jaccard overlap < minFileOverlap).
+	// Adding or dropping a few files in response to a finding is refinement and
+	// keeps the round count. Results from before ObjectiveHash existed fall back
+	// to the plan hash. On novel work the reset is skipped: findings are
+	// recomputed fresh each check, so resetting only re-runs the round count and
+	// rewards NOT refining.
+	if !novel && planRewritten(state, result) {
 		state.ChecksSeen = nil
 		state.Complexity = 0
 	}
 	if result.PlanHash != "" {
 		state.PlanHash = result.PlanHash
+	}
+	if result.ObjectiveHash != "" {
+		state.ObjectiveHash = result.ObjectiveHash
+		state.Files = result.PlanFiles
 	}
 
 	// Block on missing files — ground-truth findings the plan must fix
@@ -310,7 +362,7 @@ func phaseMessage(checksCompleted, required, complexity int) string {
 				"BLOCKED: verify the plan (%d steps/files — %d verification rounds remaining). "+
 					"Trace it forward from current state and backward from the goal. "+
 					"Compare where they meet — fix any disagreements. Then re-run check_plan. "+
-					"(Changing the objective or file set resets this count; wording/step edits don't. If the plan is final, re-run check_plan as-is to confirm.)",
+					"(Changing the objective or replacing most of the file set resets this count; adding or dropping a few files and wording/step edits don't. If the plan is final, re-run check_plan as-is to confirm.)",
 				complexity, remaining)
 		}
 		return "BLOCKED: verify the plan before exiting. " +

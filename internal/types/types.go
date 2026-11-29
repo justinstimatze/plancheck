@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -47,6 +48,22 @@ func (p ExecutionPlan) Hash() string {
 	parts = append(parts, files...)
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(h[:8]) // 16-char hex, enough to detect changes
+}
+
+// ObjectiveHash hashes the objective alone, so the gate can tell a refined plan
+// (same objective, adjusted files) from a rewritten one.
+func (p ExecutionPlan) ObjectiveHash() string {
+	h := sha256.Sum256([]byte(strings.TrimSpace(p.Objective)))
+	return hex.EncodeToString(h[:8])
+}
+
+// PlanFiles returns the sorted, de-duplicated files to modify or create.
+func (p ExecutionPlan) PlanFiles() []string {
+	files := make([]string, 0, len(p.FilesToModify)+len(p.FilesToCreate))
+	files = append(files, p.FilesToModify...)
+	files = append(files, p.FilesToCreate...)
+	sort.Strings(files)
+	return slices.Compact(files)
 }
 
 // Invariant is a verifiable end-state requirement for the plan.
@@ -281,7 +298,9 @@ type Obligation struct {
 
 type PlanCheckResult struct {
 	HistoryID          string                 `json:"historyId"`
-	PlanHash           string                 `json:"planHash,omitempty"` // hash of objective+files, detects plan rewrites
+	PlanHash           string                 `json:"planHash,omitempty"`      // hash of objective+files, detects plan rewrites
+	ObjectiveHash      string                 `json:"objectiveHash,omitempty"` // hash of the objective alone
+	PlanFiles          []string               `json:"planFiles,omitempty"`     // sorted files to modify or create
 	ProjectType        string                 `json:"projectType"`
 	PlanStats          PlanStats              `json:"planStats"`
 	MissingFiles       []MissingFileResult    `json:"missingFiles,omitempty"`

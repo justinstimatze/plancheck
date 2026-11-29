@@ -401,8 +401,10 @@ func Check(opts CheckOptions) types.PlanCheckResult {
 	}
 
 	result := types.PlanCheckResult{
-		PlanHash:    p.Hash(),
-		ProjectType: projectType,
+		PlanHash:      p.Hash(),
+		ObjectiveHash: p.ObjectiveHash(),
+		PlanFiles:     p.PlanFiles(),
+		ProjectType:   projectType,
 		PlanStats: types.PlanStats{
 			Steps:         len(p.Steps),
 			FilesToModify: len(p.FilesToModify),
