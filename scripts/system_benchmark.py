@@ -46,7 +46,7 @@ def _load_dotenv():
 
 _load_dotenv()
 
-DEFAULT_MODEL = os.environ.get('PLANCHECK_BENCH_MODEL', 'claude-sonnet-4-6')
+DEFAULT_MODEL = os.environ.get('PLANCHECK_BENCH_MODEL', 'claude-sonnet-5-5')
 
 # A-condition cache: keyed on instance_id + model.
 # Eliminates A-condition variance AND saves ~50% of LLM cost.
@@ -89,11 +89,7 @@ def call_claude(prompt, api_key, model=None):
                     "anthropic-version": "2023-06-01",
                     "content-type": "application/json",
                 },
-                json={
-                    "model": model,
-                    "max_tokens": 2000,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
+                json=_request_body(model, prompt),
                 timeout=90,
             )
             if resp.status_code == 529 or resp.status_code >= 500:
@@ -108,9 +104,29 @@ def call_claude(prompt, api_key, model=None):
     else:
         return None
     data = resp.json()
-    if data.get("content"):
-        return data["content"][0]["text"]
+    # Thinking blocks can come ahead of the text; take the first text block.
+    for block in data.get("content") or []:
+        if block.get("type") == "text":
+            return block["text"]
     return None
+
+
+def _request_body(model, prompt):
+    """Messages body with thinking turned as far down as the model allows.
+
+    The 5.5 models run adaptive thinking when the field is absent. Sonnet 5.5
+    returns a 400 for "disabled" and takes "between_tools" instead.
+    """
+    body = {
+        "model": model,
+        "max_tokens": 2000,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if model.startswith("claude-sonnet-5-5"):
+        body["thinking"] = {"type": "between_tools"}
+    elif model.startswith(("claude-haiku-5-5", "claude-sonnet-5")):
+        body["thinking"] = {"type": "disabled"}
+    return body
 
 
 def run_suggest(files_touched, cwd, objective=""):
@@ -700,7 +716,7 @@ List ALL Go source files (not test files) that need modification. One per line."
             judge_prompt += "- Combine structural signals with your understanding of the task\n\n"
             judge_prompt += 'Respond with JSON: {"filesToAdd": [{"file": "path/to/file.go", "reason": "task-specific reason"}], "recommendation": "one paragraph"}'
 
-            judge_response = call_claude(judge_prompt, api_key_env, model="claude-haiku-4-5-20251001")
+            judge_response = call_claude(judge_prompt, api_key_env, model="claude-haiku-5-5")
             if judge_response:
                 # Parse structured response
                 judge_files = []

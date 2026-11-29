@@ -65,7 +65,7 @@ func Judge(input JudgeInput) (*JudgeRecommendation, error) {
 	// Same pattern as naive union > learned weights.
 	judgeModel := os.Getenv("PLANCHECK_JUDGE_MODEL")
 	if judgeModel == "" {
-		judgeModel = "claude-haiku-4-5-20251001"
+		judgeModel = defaultHaiku
 	}
 	response, _, err := callClaudeWithModel(key, prompt, judgeModel)
 	if err != nil {

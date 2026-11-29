@@ -401,7 +401,7 @@ func runSpikePass(neighborhood []string, objective string, steps []string,
 	// Let the model write as much as it needs
 	model := os.Getenv("PLANCHECK_SPIKE_MODEL")
 	if model == "" {
-		model = "claude-sonnet-4-6"
+		model = defaultSonnet
 	}
 	response, _, err := callClaudeWithTokens(key, prompt, model, nil, 8192)
 	if err != nil {

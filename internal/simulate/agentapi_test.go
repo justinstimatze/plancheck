@@ -81,7 +81,7 @@ func TestRequestMarshaling_SystemAndToolsCacheMarkers(t *testing.T) {
 	tools[len(tools)-1].CacheControl = ephemeralCache
 
 	req := agentAPIRequest{
-		Model:     "claude-sonnet-4-6",
+		Model:     "claude-sonnet-5-5",
 		MaxTokens: 8192,
 		System:    []systemBlock{{Type: "text", Text: "You are a senior Go engineer.", CacheControl: ephemeralCache}},
 		Messages:  []map[string]interface{}{{"role": "user", "content": "hi"}},

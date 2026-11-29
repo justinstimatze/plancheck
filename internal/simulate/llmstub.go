@@ -164,19 +164,14 @@ func callClaudeWithTokens(key, prompt, model string, temp *float64, maxTokens in
 	if model == "" {
 		model = os.Getenv("PLANCHECK_LLM_MODEL")
 		if model == "" {
-			model = "claude-haiku-4-5-20251001"
+			model = defaultHaiku
 		}
 	}
 	if maxTokens <= 0 {
 		maxTokens = 500
 	}
 
-	reqBody := claudeRequest{
-		Model:       model,
-		MaxTokens:   maxTokens,
-		Messages:    []claudeMessage{{Role: "user", Content: prompt}},
-		Temperature: temp,
-	}
+	reqBody := newClaudeRequest(model, prompt, temp, maxTokens)
 
 	jsonBytes, err := json.Marshal(reqBody)
 	if err != nil {
@@ -214,7 +209,7 @@ func callClaudeWithTokens(key, prompt, model string, temp *float64, maxTokens in
 		return "", apiUsage{}, fmt.Errorf("empty response")
 	}
 
-	text := result.Content[0].Text
+	text := result.firstText()
 	text = strings.TrimSpace(text)
 	if strings.HasPrefix(text, "```go") {
 		text = strings.TrimPrefix(text, "```go")
@@ -253,10 +248,11 @@ func buildStubPrompt(opts StubOptions) string {
 }
 
 type claudeRequest struct {
-	Model       string           `json:"model"`
-	MaxTokens   int              `json:"max_tokens"`
-	Messages    []claudeMessage  `json:"messages"`
-	Temperature *float64         `json:"temperature,omitempty"`
+	Model       string          `json:"model"`
+	MaxTokens   int             `json:"max_tokens"`
+	Messages    []claudeMessage `json:"messages"`
+	Temperature *float64        `json:"temperature,omitempty"`
+	Thinking    map[string]any  `json:"thinking,omitempty"`
 }
 
 type claudeMessage struct {
@@ -286,20 +282,14 @@ type apiUsage struct {
 func callClaude(key, prompt string) (string, apiUsage, error) {
 	model := os.Getenv("PLANCHECK_LLM_MODEL")
 	if model == "" {
-		model = "claude-sonnet-4-6"
+		model = defaultSonnet
 	}
 	return callClaudeWithModel(key, prompt, model)
 }
 
 func callClaudeWithModel(key, prompt, model string) (string, apiUsage, error) {
 
-	reqBody := claudeRequest{
-		Model:     model,
-		MaxTokens: 500,
-		Messages: []claudeMessage{
-			{Role: "user", Content: prompt},
-		},
-	}
+	reqBody := newClaudeRequest(model, prompt, nil, 500)
 
 	jsonBytes, err := json.Marshal(reqBody)
 	if err != nil {
@@ -340,7 +330,7 @@ func callClaudeWithModel(key, prompt, model string) (string, apiUsage, error) {
 	}
 
 	// Extract the Go code from the response
-	text := result.Content[0].Text
+	text := result.firstText()
 	// Strip markdown code fences if present
 	text = strings.TrimSpace(text)
 	if strings.HasPrefix(text, "```go") {
