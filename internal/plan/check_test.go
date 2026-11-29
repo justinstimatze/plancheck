@@ -3,6 +3,7 @@ package plan
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/justinstimatze/plancheck/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	testutil.DropGitEnv()
 	// Override ProjectDirFn so plan tests don't leak into ~/.plancheck/
 	history.ProjectDirFn = func(cwd string) string {
 		dir := filepath.Join(cwd, ".plancheck")
