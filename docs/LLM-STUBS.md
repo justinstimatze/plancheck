@@ -143,7 +143,7 @@ func callClaude(key, prompt string) string {
     // Use Claude Haiku for speed + cost
     // This is structural inference, not creative writing
     body := map[string]any{
-        "model":      "claude-haiku-4-5-20251001",
+        "model":      "claude-haiku-5-5",
         "max_tokens": 500,
         "messages": []map[string]string{
             {"role": "user", "content": prompt},
@@ -243,8 +243,8 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 # Disable LLM stubs even with key present
 export PLANCHECK_NO_LLM=1
 
-# Use a different model (default: claude-haiku-4-5-20251001)
-export PLANCHECK_LLM_MODEL="claude-sonnet-4-5-20241022"
+# Use a different model (default: claude-haiku-5-5)
+export PLANCHECK_LLM_MODEL="claude-sonnet-5-5"
 ```
 
 No config files, no setup wizard. Env var or nothing.

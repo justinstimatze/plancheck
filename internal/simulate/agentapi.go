@@ -51,6 +51,7 @@ type agentAPIRequest struct {
 	System    []systemBlock            `json:"system,omitempty"`
 	Messages  []map[string]interface{} `json:"messages"`
 	Tools     []agentTool              `json:"tools,omitempty"`
+	Thinking  map[string]any           `json:"thinking,omitempty"`
 }
 
 type agentAPIResponse struct {
@@ -147,13 +148,7 @@ func callAgentAPI(key, model, system string, messages []agentMessage, tools []ag
 		systemBlocks = []systemBlock{{Type: "text", Text: system, CacheControl: ephemeralCache}}
 	}
 
-	reqBody := agentAPIRequest{
-		Model:     model,
-		MaxTokens: 8192,
-		System:    systemBlocks,
-		Messages:  apiMessages,
-		Tools:     tools,
-	}
+	reqBody := newAgentRequest(model, systemBlocks, apiMessages, tools)
 
 	jsonBytes, err := json.Marshal(reqBody)
 	if err != nil {

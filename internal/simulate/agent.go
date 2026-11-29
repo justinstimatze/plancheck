@@ -64,7 +64,7 @@ func runAgentSpike(cwd string, graph *refgraph.Graph, planFiles []string,
 	key := getAPIKey()
 	model := os.Getenv("PLANCHECK_SPIKE_MODEL")
 	if model == "" {
-		model = "claude-sonnet-4-6"
+		model = defaultSonnet
 	}
 
 	var cost types.CostSummary

@@ -2,6 +2,7 @@ package history
 
 import (
 	"encoding/json"
+	"github.com/justinstimatze/plancheck/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	testutil.DropGitEnv()
 	// Override ProjectDirFn so tests write to temp dirs, not ~/.plancheck/.
 	ProjectDirFn = func(cwd string) string {
 		dir := filepath.Join(cwd, ".plancheck")

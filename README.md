@@ -152,7 +152,7 @@ Plancheck's product surface is deliberately additive to the caller's session: `s
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PLANCHECK_NO_SPIKE` | *(unset)* | Set to `1` to skip the LLM spike (structural signals only) |
-| `PLANCHECK_SPIKE_MODEL` | `claude-sonnet-4-6` | Model for the implementation spike |
+| `PLANCHECK_SPIKE_MODEL` | `claude-sonnet-5-5` | Model for the implementation spike |
 | `PLANCHECK_SPIKE_DEBUG` | *(unset)* | Set to `1` to print spike tool calls to stderr |
 | `PLANCHECK_NO_DECISIONS` | *(unset)* | Set to `1` to skip the open-decisions turn (saves one cache-warm API call per check) |
 | `PLANCHECK_JSON` | *(unset)* | Set to `1` for JSON output from `simulate` and `forecast` |
