@@ -16,8 +16,9 @@ func setupGateTest(t *testing.T) (projectDir string, stateFile string) {
 	tmp := t.TempDir()
 	projectDir = filepath.Join(tmp, "project")
 	os.MkdirAll(projectDir, 0o755)
+	orig := history.ProjectDirFn
 	history.ProjectDirFn = func(string) string { return projectDir }
-	t.Cleanup(func() { history.ProjectDirFn = nil })
+	t.Cleanup(func() { history.ProjectDirFn = orig })
 
 	stateFile = filepath.Join(tmp, "gate-test.json")
 	return projectDir, stateFile
@@ -490,5 +491,66 @@ func TestRequiredChecks(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("requiredChecks(%d) = %d, want %d", tt.complexity, got, tt.want)
 		}
+	}
+}
+
+// growthResult is a complexity-9 plan (needs 2 checks) with a fixed objective.
+func growthResult(planHash string, files []string) types.PlanCheckResult {
+	return types.PlanCheckResult{
+		PlanHash:      planHash,
+		ObjectiveHash: "obj-a",
+		PlanFiles:     files,
+		PlanStats:     types.PlanStats{Steps: 9, FilesToModify: len(files)},
+	}
+}
+
+func TestGate_FileSetGrowth_AccumulatesChecks(t *testing.T) {
+	projectDir, stateFile := setupGateTest(t)
+
+	files := []string{"a.go", "b.go", "c.go", "d.go"}
+	writeCheckID(t, projectDir, "check-1")
+	writeCheckResult(t, projectDir, growthResult("plan-a", files))
+	if d := evaluateGate("/fake/cwd", stateFile); d.Allow {
+		t.Fatal("expected block after first check of a complexity-9 plan")
+	}
+
+	// Same objective, one file added (the usual response to a finding):
+	// the plan hash changes, but the second check must still count.
+	writeCheckID(t, projectDir, "check-2")
+	writeCheckResult(t, projectDir, growthResult("plan-b", append(files, "e.go")))
+	if d := evaluateGate("/fake/cwd", stateFile); !d.Allow {
+		t.Fatalf("expected allow on second check after file-set growth, got: %s", d.Message)
+	}
+}
+
+func TestGate_ObjectiveChange_ResetsChecks(t *testing.T) {
+	projectDir, stateFile := setupGateTest(t)
+
+	files := []string{"a.go", "b.go", "c.go", "d.go"}
+	writeCheckID(t, projectDir, "check-1")
+	writeCheckResult(t, projectDir, growthResult("plan-a", files))
+	evaluateGate("/fake/cwd", stateFile)
+
+	r := growthResult("plan-b", files)
+	r.ObjectiveHash = "obj-b"
+	writeCheckID(t, projectDir, "check-2")
+	writeCheckResult(t, projectDir, r)
+	if d := evaluateGate("/fake/cwd", stateFile); d.Allow {
+		t.Fatal("expected block: a new objective starts the round count over")
+	}
+}
+
+func TestGate_FileSetReplaced_ResetsChecks(t *testing.T) {
+	projectDir, stateFile := setupGateTest(t)
+
+	writeCheckID(t, projectDir, "check-1")
+	writeCheckResult(t, projectDir, growthResult("plan-a", []string{"a.go", "b.go", "c.go", "d.go"}))
+	evaluateGate("/fake/cwd", stateFile)
+
+	// Same objective, but only one file in common (Jaccard 1/7 < 0.5).
+	writeCheckID(t, projectDir, "check-2")
+	writeCheckResult(t, projectDir, growthResult("plan-b", []string{"a.go", "x.go", "y.go", "z.go"}))
+	if d := evaluateGate("/fake/cwd", stateFile); d.Allow {
+		t.Fatal("expected block: a mostly replaced file set starts the round count over")
 	}
 }
