@@ -10,7 +10,7 @@ On a greenfield repo (no git history, novel files), the gate **never reached a r
 
 ## What happened, concretely
 
-The plan: 13 files (9 create, 4 modify), Python, in `/home/gas6amus/Documents/caul` (no commits yet).
+The plan: 13 files (9 create, 4 modify), Python, in `~/src/<new-python-project>` (no commits yet).
 
 1. **Round 1** — one genuine, useful finding: a file I listed under `filesToModify` (`.env.example`) didn't exist on disk → should be a create. *This is exactly the kind of catch the tool is for. Good.*
 2. **Round 2** — fixed that; new genuine finding: `caul/loop.py` imports `caul/state.py` (which I was modifying) but wasn't in the plan. *Also a good, real catch (import-chain probe).*
@@ -40,7 +40,7 @@ My global config says: *"Repeat until score >= 80 or the user explicitly says to
 
 ### 2. Cross-project "peer-dir" contamination
 
-Every `check_plan` for this Python repo recommended Go files from `gozim/` and `beads/` — a different project entirely. The `source: "peer-dir"` reason ("in peer package X under same feature root") suggests the peer-discovery is resolving against a **global index / wrong feature root**, not the `cwd` I passed (`/home/gas6amus/Documents/caul`).
+Every `check_plan` for this Python repo recommended Go files from `gozim/` and `beads/` — a different project entirely. The `source: "peer-dir"` reason ("in peer package X under same feature root") suggests the peer-discovery is resolving against a **global index / wrong feature root**, not the `cwd` I passed (`~/src/<new-python-project>`).
 
 **Suggestions:**
 - Scope peer discovery to the `cwd` project root (and its language). A `.py`-only plan in repo A should never surface `.go` files from repo B.
