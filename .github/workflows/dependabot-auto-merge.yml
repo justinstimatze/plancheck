@@ -1,56 +1,40 @@
-name: Dependabot auto-merge
-
-# Enables auto-merge on Dependabot's patch and minor bumps. Majors still wait
-# for a human — plancheck pins defn, whose majors can move the embedded Dolt.
-#
-# This only does anything useful while `test` is a required status check on
-# main. With no required check, `gh pr merge --auto` merges on the spot instead
-# of waiting for CI. See scripts/require-ci-check.sh.
-#
-# pull_request_target is required: Dependabot PRs get a read-only token on
-# pull_request, which cannot enable auto-merge. It runs with write permissions
-# against the base repo, so this workflow must never check out or execute the
-# PR's code — it only reads metadata about the bump.
-
-on: pull_request_target
-
+name: dependabot-auto-merge
+# Merge a Dependabot PR once the `CI` workflow has passed on it, unless the
+# bump crosses a major version (parsed from the PR title; grouped or unparseable
+# titles stay open for a person). Runs on workflow_run because GitHub blocks
+# pull_request_target on public repos by default. Uses --auto so any other
+# required checks in a ruleset still gate the merge; repos with no ruleset
+# merge directly, since CI has already passed by the time this runs.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 permissions:
   contents: write
   pull-requests: write
-
 jobs:
-  auto-merge:
+  automerge:
+    if: >
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
-      - name: Fetch update metadata
-        id: meta
-        uses: dependabot/fetch-metadata@v2
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Retried because this is the only shot. Dependabot will not push again
-      # on its own, so pull_request_target never re-fires and a PR that loses
-      # this call sits open forever with green checks. The first real run hit
-      # a 504 from the merge API and stranded exactly that way.
-      - name: Enable auto-merge for non-major updates
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if gh pr merge --auto --squash "$PR_URL"; then
-              echo "auto-merge enabled on attempt $attempt"
-              exit 0
-            fi
-            delay=$((attempt * 10))
-            echo "attempt $attempt failed, retrying in ${delay}s"
-            sleep "$delay"
-          done
-          echo "::error::could not enable auto-merge after 5 attempts — merge $PR_URL by hand"
-          exit 1
+      - name: Merge the PR if it is a non-major bump
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Note majors left for review
-        if: steps.meta.outputs.update-type == 'version-update:semver-major'
-        run: echo "::notice::Major update ${{ steps.meta.outputs.dependency-names }} left for manual review"
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number,title --jq '.[0] // empty')
+          [ -n "$pr" ] || { echo "no open PR for $BRANCH"; exit 0; }
+          num=$(echo "$pr" | jq -r .number); title=$(echo "$pr" | jq -r .title)
+          read -r fmaj fmin tmaj tmin < <(echo "$title" | sed -nE 's/.* from [^0-9]*([0-9]+)\.([0-9]+).* to [^0-9]*([0-9]+)\.([0-9]+).*/\1 \2 \3 \4/p') || true
+          if [ -z "${fmaj:-}" ]; then echo "unparseable title, left for review: $title"; exit 0; fi
+          if [ "$fmaj" != "$tmaj" ] || { [ "$fmaj" = 0 ] && [ "$fmin" != "$tmin" ]; }; then
+            echo "major bump, left for review: $title"; exit 0
+          fi
+          echo "merging #$num: $title"
+          gh pr merge "$num" --repo "$REPO" --squash --delete-branch --auto \
+            || gh pr merge "$num" --repo "$REPO" --squash --delete-branch
