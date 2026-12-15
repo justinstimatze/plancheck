@@ -51,13 +51,13 @@ func TestRecentHookErrors(t *testing.T) {
 			wantLast: "fresh error",
 		},
 		{
-			name: "exactly at boundary (24h ago) is included",
-			log:  "[2026-04-11T12:00:00Z] boundary error\n",
+			name:    "exactly at boundary (24h ago) is included",
+			log:     "[2026-04-11T12:00:00Z] boundary error\n",
 			wantLen: 1,
 		},
 		{
-			name: "one second before boundary is excluded",
-			log:  "[2026-04-11T11:59:59Z] just-too-old error\n",
+			name:    "one second before boundary is excluded",
+			log:     "[2026-04-11T11:59:59Z] just-too-old error\n",
 			wantLen: 0,
 		},
 		{
