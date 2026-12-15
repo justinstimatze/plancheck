@@ -4,11 +4,11 @@ _Measure twice, cut once._
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-plancheck predicts which files an AI coding agent will miss. It runs an implementation spike (an LLM agent that explores and prototypes the change), compiler verification (`go build -overlay`), and reference graph queries to find files the plan doesn't cover.
+plancheck finds the files a Go change is likely missing. After coding, `plancheck review` breaks each type you changed on purpose, sees what stops compiling, and adds callers and files that historically change together, with no model call. Before coding, `plancheck check` runs an implementation spike (an LLM agent that prototypes the change) and reports the files it touched and the **open decisions** the plan left unanswered.
 
-Go-only. Requires [defn](https://github.com/justinstimatze/defn) for reference graph queries.
+Go-only. Requires [defn](https://github.com/justinstimatze/defn) for reference graph queries. defn is archived; moving these queries to `gopls` is planned.
 
-**180 tasks across 4 Go repos. 53 tasks improved (29%), 1 worsened (0.6%).** <sup>[single-run benchmarks](#methodology)</sup>
+**What the benchmark does and does not show.** Across 180 tasks in 4 Go repos, `check` raised recall on 53 tasks and lowered it on 1, measured in April 2026 with Sonnet 4.6. The baseline it beat is a single model call that sees the task title and 300 characters of its description, has no access to the code, and is asked to list the files to change. So the numbers show what plancheck adds over a plan written blind. They do not show what it adds over an agent that reads the repository before planning, which is how Claude Code works; that comparison has not been run. <sup>[methodology](#methodology)</sup>
 
 ## Three modes
 
@@ -18,7 +18,7 @@ An LLM agent reads the plan files, explores the codebase with tools (definition 
 
 It also reports **open decisions** — questions the plan left unanswered that the spike had to answer to write code at all, where a different answer moves the file set. "Should these types live in `cmd/` or a new `internal/review` package?" is not a file suggestion, and no structural signal can produce it: the alternative names a file that doesn't exist yet, so it has no graph node, no callers, and no co-change history. The fix is to answer the question in the plan, not to add a path.
 
-**+17.7pp recall on cli/cli (50 tasks, single run).** Cost estimated at ~$0.05-0.15/task (Sonnet pricing, not instrumented).
+**+17.7pp recall on cli/cli (50 tasks, single run) over the blind baseline above.** Cost estimated at ~$0.05-0.15/task (Sonnet pricing, not instrumented).
 
 ### `plancheck review [base_ref]` — after coding
 
@@ -31,7 +31,7 @@ plancheck review HEAD~3    # last 3 commits
 
 ### `suggest` MCP tool — during coding
 
-Fired automatically after Go file edits via a PostToolUse hook. "Given the files you've touched so far, what else needs to change?" Same signals as `review`, delivered as an MCP tool call. Zero LLM cost, instant.
+Fired after Go file edits by an optional PostToolUse hook (`plancheck setup --hooks`), or called on demand. "Given the files you've touched so far, what else needs to change?" Same signals as `review`, delivered as an MCP tool call. Zero LLM cost, instant.
 
 ## Requires [defn](https://github.com/justinstimatze/defn)
 
@@ -49,16 +49,19 @@ go install github.com/justinstimatze/plancheck@latest
 ```bash
 cd your-go-project
 defn init .            # create reference graph
-plancheck setup        # configure MCP server, hooks, skill (once per user)
+plancheck setup        # configure MCP server, skill, git hook (once per user)
 plancheck doctor       # verify everything
 ```
 
 `plancheck setup` configures:
 - **MCP server** — check_plan, suggest, and other tools available in all sessions
-- **Gate hook** — enforces plan quality before exiting plan mode
-- **Suggest hook** — shows compiler-verified suggestions after Go file edits
 - **Check-plan skill** — persona-based plan verification
 - **Git pre-commit hook** — runs `go vet`, short tests, and `plancheck review` before each commit
+
+`plancheck setup --hooks` also adds three global Claude Code hooks, which run in every session in every project:
+- **Gate hook** — enforces plan quality before exiting plan mode
+- **Suggest hook** — shows compiler-verified suggestions after every Go file edit
+- **Reflect nudge** — after a commit, reminds the agent to record how the plan turned out
 
 Re-running `plancheck setup` after an upgrade replaces the check-plan skill if
 you haven't edited it, and leaves it alone if you have — `plancheck doctor`
@@ -97,6 +100,7 @@ _Confidence tiers are estimated from benchmark observation, not formally measure
 <a id="methodology"></a>
 
 **Methodology notes:**
+- The baseline (condition A in `scripts/system_benchmark.py`) is one model call given the task title and the first 300 characters of its description, with no repository access, asked to list the files to change. Every lift below is measured against that.
 - Results are from single benchmark runs using `scripts/system_benchmark.py`, not averaged across multiple trials. Treat as point estimates.
 - Repos were selected for defn compatibility (Go, reasonable size), not randomly sampled.
 - "Improved/Worsened" counts per-task recall delta. A task is "improved" if plancheck's suggestions increased recall; "worsened" if they decreased it.
@@ -109,7 +113,7 @@ _Confidence tiers are estimated from benchmark observation, not formally measure
 - **Precision**: fraction of plancheck's suggestions that were correct. Higher = fewer false alarms.
 - **F1**: harmonic mean of recall and precision. Balances finding files vs not suggesting wrong ones.
 - **pp** (percentage points): absolute change. "+17.7pp recall" means recall went from e.g. 40% to 57.7%.
-- **Recall lift / F1 lift**: how much plancheck improved that metric compared to the baseline (agent without plancheck).
+- **Recall lift / F1 lift**: how much plancheck improved that metric compared to the baseline (a blind, single-call plan; see the methodology notes).
 
 ## Why implementation spikes, not plan documents
 

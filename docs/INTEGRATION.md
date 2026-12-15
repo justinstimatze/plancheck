@@ -201,7 +201,7 @@ stub generator.
 
 The setup flow should be:
 ```
-plancheck setup          # configures MCP, hooks, skill
+plancheck setup          # configures MCP, skill, git hook (--hooks adds the global hooks)
 plancheck doctor         # checks everything
 
 # Optional but recommended for Go projects:
