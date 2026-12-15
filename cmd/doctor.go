@@ -40,6 +40,16 @@ func (c *DoctorCmd) Run() error {
 		}
 	}
 
+	// optional reports a component setup only installs on request: present
+	// passes, absent is a note rather than a failure.
+	optional := func(name string, present bool, how string) {
+		if present {
+			fmt.Printf("  ✓ %s\n", name)
+		} else {
+			fmt.Printf("  – %s — not installed (optional: %s)\n", name, how)
+		}
+	}
+
 	fmt.Println("plancheck doctor")
 	fmt.Println()
 
@@ -115,13 +125,13 @@ func (c *DoctorCmd) Run() error {
 			}
 		}
 	}
-	check("PreToolUse gate hook", hasGateHook, "no ExitPlanMode hook in ~/.claude/settings.json")
+	optional("PreToolUse gate hook", hasGateHook, "plancheck setup --hooks")
 
 	// 4b. Gate hook uses new format (delegates to plancheck gate)
 	if hasGateHook && gateHookCmd != "" {
 		scriptData, err := os.ReadFile(gateHookCmd)
 		stale := err == nil && !strings.Contains(string(scriptData), "gate")
-		check("gate hook format", !stale, "gate hook uses old bash format — run: plancheck setup")
+		check("gate hook format", !stale, "gate hook uses old bash format — run: plancheck setup --hooks")
 	}
 
 	// 4c. Suggest hook configured
@@ -150,7 +160,7 @@ func (c *DoctorCmd) Run() error {
 			}
 		}
 	}
-	check("PostToolUse suggest hook", hasSuggestHook, "no suggest hook — run: plancheck setup")
+	optional("PostToolUse suggest hook", hasSuggestHook, "plancheck setup --hooks")
 
 	// 4c. Detect pre-0.1.1 broken suggest hook (set -e + ||...&& precedence bug)
 	suggestHookPath := filepath.Join(home, ".claude", "hooks", "plancheck-suggest.sh")
@@ -159,7 +169,7 @@ func (c *DoctorCmd) Run() error {
 		hasBug := strings.Contains(content, "\nset -e\n") &&
 			strings.Contains(content, "] || [") &&
 			strings.Contains(content, "] && exit 0")
-		check("suggest hook up-to-date", !hasBug, "suggest hook has the set -e bug — re-run: plancheck setup")
+		check("suggest hook up-to-date", !hasBug, "suggest hook has the set -e bug — re-run: plancheck setup --hooks")
 	}
 
 	// 4c2. Surface RECENT hook failures from ~/.plancheck/hook-errors.log.

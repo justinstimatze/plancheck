@@ -15,6 +15,7 @@ import (
 type SetupCmd struct {
 	Binary     string `help:"Path to the plancheck binary. Defaults to the current executable." default:""`
 	ForceSkill bool   `help:"Overwrite the installed check-plan skill even if it has local edits." name:"force-skill"`
+	Hooks      bool   `help:"Also add the global Claude Code hooks: the ExitPlanMode gate, the suggest hook after every Go edit, and the reflect nudge after commits."`
 }
 
 func (c *SetupCmd) Run() error {
@@ -70,10 +71,17 @@ func (c *SetupCmd) Run() error {
 		return setupMCP(home, binary)
 	})
 
-	// 2. Hooks in ~/.claude/settings.json (gate + suggest)
-	step("Hooks in ~/.claude/settings.json", func() error {
-		return setupHooks(home, binary)
-	})
+	// 2. Hooks in ~/.claude/settings.json (gate + suggest + reflect nudge).
+	// Opt-in: they run in every session in every project, and the suggest
+	// hook fires after every Edit or Write. The MCP tools and `review` work
+	// without them.
+	if c.Hooks {
+		step("Hooks in ~/.claude/settings.json", func() error {
+			return setupHooks(home, binary)
+		})
+	} else {
+		fmt.Println("  – Hooks skipped (global, every session); add them with: plancheck setup --hooks")
+	}
 
 	// 3. Git pre-commit hook (symlink from hooks/pre-commit)
 	step("Git pre-commit hook", func() error {
