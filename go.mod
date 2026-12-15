@@ -5,7 +5,7 @@ go 1.26.3
 require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/justinstimatze/defn v0.25.0
-	github.com/mark3labs/mcp-go v1.7.0
+	github.com/mark3labs/mcp-go v1.9.0
 )
 
 require (
