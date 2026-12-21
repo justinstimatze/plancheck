@@ -46,7 +46,7 @@ def _load_dotenv():
 
 _load_dotenv()
 
-DEFAULT_MODEL = os.environ.get('PLANCHECK_BENCH_MODEL', 'claude-sonnet-5-5')
+DEFAULT_MODEL = os.environ.get('PLANCHECK_BENCH_MODEL', 'claude-sonnet-5-6')
 
 # A-condition cache: keyed on instance_id + model.
 # Eliminates A-condition variance AND saves ~50% of LLM cost.
@@ -116,13 +116,17 @@ def _request_body(model, prompt):
 
     The 5.5 models run adaptive thinking when the field is absent. Sonnet 5.5
     returns a 400 for "disabled" and takes "between_tools" instead.
+    Sonnet 5.6 returns a 400 for both, so it runs at low effort with room to think.
     """
     body = {
         "model": model,
         "max_tokens": 2000,
         "messages": [{"role": "user", "content": prompt}],
     }
-    if model.startswith("claude-sonnet-5-5"):
+    if model.startswith("claude-sonnet-5-6"):
+        body["output_config"] = {"effort": "low"}
+        body["max_tokens"] += 1024
+    elif model.startswith("claude-sonnet-5-5"):
         body["thinking"] = {"type": "between_tools"}
     elif model.startswith(("claude-haiku-5-5", "claude-sonnet-5")):
         body["thinking"] = {"type": "disabled"}

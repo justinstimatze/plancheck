@@ -244,7 +244,7 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 export PLANCHECK_NO_LLM=1
 
 # Use a different model (default: claude-haiku-5-5)
-export PLANCHECK_LLM_MODEL="claude-sonnet-5-5"
+export PLANCHECK_LLM_MODEL="claude-sonnet-5-6"
 ```
 
 No config files, no setup wizard. Env var or nothing.

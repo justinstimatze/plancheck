@@ -5,7 +5,7 @@ import "strings"
 // Default models for the LLM paths. Each is overridable through its
 // PLANCHECK_*_MODEL variable.
 const (
-	defaultSonnet = "claude-sonnet-5-5"
+	defaultSonnet = "claude-sonnet-5-6"
 	defaultHaiku  = "claude-haiku-5-5"
 )
 
@@ -28,9 +28,12 @@ func samplingAllowed(model string) bool {
 // quietThinking turns thinking as far down as the model allows. Without it
 // the 5.5 models run adaptive thinking, which spends a small max_tokens
 // budget before any text. Sonnet 5.5 returns a 400 for "disabled" and takes
-// "between_tools" instead. Older models get no field.
+// "between_tools" instead. Sonnet 5.6 returns a 400 for both and is quieted by
+// quietEffort. Older models get no field.
 func quietThinking(model string) map[string]any {
 	switch {
+	case strings.HasPrefix(model, "claude-sonnet-5-6"):
+		return nil
 	case strings.HasPrefix(model, "claude-sonnet-5-5"):
 		return map[string]any{"type": "between_tools"}
 	case strings.HasPrefix(model, "claude-haiku-5-5"),
@@ -40,16 +43,31 @@ func quietThinking(model string) map[string]any {
 	return nil
 }
 
+// thinkingHeadroom keeps a low-effort thinking block from using up a small
+// max_tokens. It raises a cap; unused tokens cost nothing.
+const thinkingHeadroom = 1024
+
+// quietEffort is the output_config for a model whose thinking has no off
+// switch, and the max_tokens to add because it can still think.
+func quietEffort(model string) (map[string]any, int) {
+	if strings.HasPrefix(model, "claude-sonnet-5-6") {
+		return map[string]any{"effort": "low"}, thinkingHeadroom
+	}
+	return nil, 0
+}
+
 func newClaudeRequest(model, prompt string, temp *float64, maxTokens int) claudeRequest {
 	if !samplingAllowed(model) {
 		temp = nil
 	}
+	effort, headroom := quietEffort(model)
 	return claudeRequest{
-		Model:       model,
-		MaxTokens:   maxTokens,
-		Messages:    []claudeMessage{{Role: "user", Content: prompt}},
-		Temperature: temp,
-		Thinking:    quietThinking(model),
+		Model:        model,
+		MaxTokens:    maxTokens + headroom,
+		Messages:     []claudeMessage{{Role: "user", Content: prompt}},
+		Temperature:  temp,
+		Thinking:     quietThinking(model),
+		OutputConfig: effort,
 	}
 }
 
@@ -65,12 +83,14 @@ func (r claudeResponse) firstText() string {
 }
 
 func newAgentRequest(model string, system []systemBlock, messages []map[string]interface{}, tools []agentTool) agentAPIRequest {
+	effort, _ := quietEffort(model)
 	return agentAPIRequest{
-		Model:     model,
-		MaxTokens: 8192,
-		System:    system,
-		Messages:  messages,
-		Tools:     tools,
-		Thinking:  quietThinking(model),
+		Model:        model,
+		MaxTokens:    8192,
+		System:       system,
+		Messages:     messages,
+		Tools:        tools,
+		Thinking:     quietThinking(model),
+		OutputConfig: effort,
 	}
 }

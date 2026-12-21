@@ -355,6 +355,7 @@ func (c *CostSummary) Merge(other *CostSummary) {
 
 // modelPricing maps model names to per-token pricing (USD).
 var modelPricing = map[string][2]float64{
+	"claude-sonnet-5-6":         {2.0 / 1e6, 10.0 / 1e6},
 	"claude-sonnet-5-5":         {2.0 / 1e6, 10.0 / 1e6},
 	"claude-haiku-5-5":          {0.10 / 1e6, 0.50 / 1e6},
 	"claude-opus-5-5":           {4.0 / 1e6, 20.0 / 1e6},
@@ -367,7 +368,7 @@ func estimateCost(input, output int, model string) float64 {
 	prices, ok := modelPricing[model]
 	if !ok {
 		// Default to Sonnet pricing
-		prices = modelPricing["claude-sonnet-5-5"]
+		prices = modelPricing["claude-sonnet-5-6"]
 	}
 	return float64(input)*prices[0] + float64(output)*prices[1]
 }

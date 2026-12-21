@@ -46,12 +46,13 @@ type agentMessage struct {
 }
 
 type agentAPIRequest struct {
-	Model     string                   `json:"model"`
-	MaxTokens int                      `json:"max_tokens"`
-	System    []systemBlock            `json:"system,omitempty"`
-	Messages  []map[string]interface{} `json:"messages"`
-	Tools     []agentTool              `json:"tools,omitempty"`
-	Thinking  map[string]any           `json:"thinking,omitempty"`
+	Model        string                   `json:"model"`
+	MaxTokens    int                      `json:"max_tokens"`
+	System       []systemBlock            `json:"system,omitempty"`
+	Messages     []map[string]interface{} `json:"messages"`
+	Tools        []agentTool              `json:"tools,omitempty"`
+	Thinking     map[string]any           `json:"thinking,omitempty"`
+	OutputConfig map[string]any           `json:"output_config,omitempty"`
 }
 
 type agentAPIResponse struct {
