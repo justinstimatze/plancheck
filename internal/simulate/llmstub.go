@@ -248,11 +248,12 @@ func buildStubPrompt(opts StubOptions) string {
 }
 
 type claudeRequest struct {
-	Model       string          `json:"model"`
-	MaxTokens   int             `json:"max_tokens"`
-	Messages    []claudeMessage `json:"messages"`
-	Temperature *float64        `json:"temperature,omitempty"`
-	Thinking    map[string]any  `json:"thinking,omitempty"`
+	Model        string          `json:"model"`
+	MaxTokens    int             `json:"max_tokens"`
+	Messages     []claudeMessage `json:"messages"`
+	Temperature  *float64        `json:"temperature,omitempty"`
+	Thinking     map[string]any  `json:"thinking,omitempty"`
+	OutputConfig map[string]any  `json:"output_config,omitempty"`
 }
 
 type claudeMessage struct {

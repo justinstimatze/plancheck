@@ -22,8 +22,8 @@ func marshalMap(t *testing.T, v any) map[string]any {
 }
 
 func TestDefaultModelsAreCurrent(t *testing.T) {
-	if defaultSonnet != "claude-sonnet-5-5" {
-		t.Errorf("defaultSonnet = %q, want claude-sonnet-5-5", defaultSonnet)
+	if defaultSonnet != "claude-sonnet-5-6" {
+		t.Errorf("defaultSonnet = %q, want claude-sonnet-5-6", defaultSonnet)
 	}
 	if defaultHaiku != "claude-haiku-5-5" {
 		t.Errorf("defaultHaiku = %q, want claude-haiku-5-5", defaultHaiku)
@@ -84,8 +84,27 @@ func TestAgentRequestQuietsThinkingOnSonnet55(t *testing.T) {
 	}
 }
 
+// Sonnet 5.6 returns a 400 for thinking "disabled" and "between_tools".
+func TestSonnet56RunsAtLowEffort(t *testing.T) {
+	stub := marshalMap(t, newClaudeRequest("claude-sonnet-5-6", "p", nil, 500))
+	agent := marshalMap(t, newAgentRequest("claude-sonnet-5-6", nil, nil, nil))
+	for name, req := range map[string]map[string]any{"stub": stub, "agent": agent} {
+		if _, has := req["thinking"]; has {
+			t.Errorf("%s: thinking = %v, want the field absent", name, req["thinking"])
+		}
+		oc, _ := req["output_config"].(map[string]any)
+		if oc["effort"] != "low" {
+			t.Errorf("%s: output_config = %v, want effort low", name, req["output_config"])
+		}
+	}
+	if stub["max_tokens"] != float64(500+thinkingHeadroom) {
+		t.Errorf("stub max_tokens = %v, want 500 plus headroom", stub["max_tokens"])
+	}
+}
+
 func TestCostKnowsCurrentModels(t *testing.T) {
 	cases := map[string]float64{
+		"claude-sonnet-5-6": 2.0 + 10.0,
 		"claude-sonnet-5-5": 2.0 + 10.0,
 		"claude-haiku-5-5":  0.10 + 0.50,
 		"claude-opus-5-5":   4.0 + 20.0,
